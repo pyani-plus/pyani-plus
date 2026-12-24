@@ -34,7 +34,7 @@ from io import StringIO
 from math import log, nan
 from pathlib import Path
 from time import sleep
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, BinaryIO
 
 if TYPE_CHECKING:
     from pandas import DataFrame  # pragma: no cover
@@ -799,7 +799,41 @@ def db_configuration(  # noqa: PLR0913, PLR0917
     return config
 
 
-def db_genome(  # noqa: C901
+def _read_fasta_handle(handle: BinaryIO) -> tuple[int, str | None]:
+    """Return the total sequence length and first record title from FASTA."""
+    length = 0
+    description: str | None = None
+    for title, seq in fasta_bytes_iterator(handle):
+        length += len(seq)
+        if description is None:
+            description = title.decode()  # Just use first entry
+    return length, description
+
+
+def _genome_file_stats(
+    logger: logging.Logger, fasta_filename: Path | str
+) -> tuple[int, str | None]:
+    """Return FASTA length and description, checking gzip compression."""
+    compressed = str(fasta_filename).endswith(".gz")
+    try:
+        with gzip.open(fasta_filename, "rb") as handle:
+            length, description = _read_fasta_handle(handle)
+    except gzip.BadGzipFile:
+        if compressed:
+            msg = f"Has .gz ending, but {Path(fasta_filename).name} is NOT gzip compressed"
+            log_sys_exit(logger, msg)
+        with Path(fasta_filename).open("rb") as handle:
+            return _read_fasta_handle(handle)
+    if description is None:
+        msg = f"File {Path(fasta_filename).name} is not recognised as a FASTA record"
+        log_sys_exit(logger, msg)
+    if not compressed:
+        msg = f"No .gz ending, but {Path(fasta_filename).name} is gzip compressed"
+        log_sys_exit(logger, msg)
+    return length, description
+
+
+def db_genome(
     logger: logging.Logger,
     session: Session,
     fasta_filename: Path | str,
@@ -846,34 +880,7 @@ def db_genome(  # noqa: C901
         msg = "Requested genome not already in DB"
         raise NoResultFound(msg)
 
-    length = 0
-    description = None
-
-    try:
-        with gzip.open(fasta_filename, "rb") as handle:
-            for title, seq in fasta_bytes_iterator(handle):
-                length += len(seq)
-                if description is None:
-                    description = title.decode()  # Just use first entry
-            if description is None:
-                # This covers literally empty (zero bytes), as well as
-                # whitespace only, but also things that are not FASTA at all.
-                msg = f"File {Path(fasta_filename).name} is not recognised as a FASTA record"
-                log_sys_exit(logger, msg)
-            if not str(fasta_filename).endswith(".gz"):
-                msg = (
-                    f"No .gz ending, but {Path(fasta_filename).name} is gzip compressed"
-                )
-                log_sys_exit(logger, msg)
-    except gzip.BadGzipFile:
-        if str(fasta_filename).endswith(".gz"):
-            msg = f"Has .gz ending, but {Path(fasta_filename).name} is NOT gzip compressed"
-            log_sys_exit(logger, msg)
-        with Path(fasta_filename).open("rb") as handle:
-            for title, seq in fasta_bytes_iterator(handle):
-                length += len(seq)
-                if description is None:
-                    description = title.decode()  # Just use first entry
+    length, description = _genome_file_stats(logger, fasta_filename)
 
     genome = Genome(
         genome_hash=md5,

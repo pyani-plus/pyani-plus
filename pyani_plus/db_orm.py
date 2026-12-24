@@ -815,7 +815,10 @@ def _read_fasta_handle(
 def _genome_file_stats(
     logger: logging.Logger, fasta_filename: Path | str
 ) -> tuple[int, str | None]:
-    """Return FASTA length and description, checking gzip compression."""
+    """Return FASTA length and description, validating gzip compression.
+
+    Gzip-compressed input must use the .gz suffix, and plain input must not.
+    """
     compressed = str(fasta_filename).endswith(".gz")
     try:
         with gzip.open(fasta_filename, "rb") as handle:

@@ -28,11 +28,13 @@ pytest -v
 
 import datetime as dt
 import platform
+import sqlite3
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+from sqlalchemy import text
 from sqlalchemy.exc import NoResultFound
 
 from pyani_plus import db_orm, setup_logger
@@ -50,6 +52,18 @@ def test_make_new_db(tmp_path: str) -> None:
         magic = handle.read(16)
         assert magic == b"SQLite format 3\0"
     tmp_db.unlink()
+
+
+def test_connect_to_db_closes_connection(tmp_path: str) -> None:
+    """Confirm connect_to_db closes its SQLite connection (issue #426)."""
+    tmp_db = Path(tmp_path) / "closed.sqlite"
+    logger = setup_logger(None)
+    with db_orm.connect_to_db(logger, tmp_db) as session:
+        raw = session.connection().connection.dbapi_connection
+        assert isinstance(raw, sqlite3.Connection)
+        session.execute(text("SELECT 1"))
+    with pytest.raises(sqlite3.ProgrammingError):
+        raw.execute("SELECT 1")
 
 
 def test_make_and_populate_comparisons(tmp_path: str) -> None:

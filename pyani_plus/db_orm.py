@@ -34,7 +34,7 @@ from io import StringIO
 from math import log, nan
 from pathlib import Path
 from time import sleep
-from typing import TYPE_CHECKING, BinaryIO
+from typing import IO, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from pandas import DataFrame  # pragma: no cover
@@ -799,7 +799,9 @@ def db_configuration(  # noqa: PLR0913, PLR0917
     return config
 
 
-def _read_fasta_handle(handle: BinaryIO) -> tuple[int, str | None]:
+def _read_fasta_handle(
+    handle: IO[bytes] | gzip.GzipFile,
+) -> tuple[int, str | None]:
     """Return the total sequence length and first record title from FASTA."""
     length = 0
     description: str | None = None

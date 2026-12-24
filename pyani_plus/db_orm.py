@@ -48,6 +48,7 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import InvalidRequestError, NoResultFound, OperationalError
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -59,6 +60,7 @@ from sqlalchemy.orm import (
     relationship,
     sessionmaker,
 )
+from sqlalchemy.pool import NullPool
 
 from pyani_plus import log_sys_exit
 from pyani_plus.utils import fasta_bytes_iterator, filename_stem
@@ -633,6 +635,26 @@ class Run(Base):
         )
 
 
+def _engine_for_db(dbpath: Path | str, *, echo: bool) -> Engine:
+    """Return a SQLAlchemy engine for the given SQLite database path.
+
+    File-based databases use NullPool, so the SQLite connection is closed as
+    soon as the session releases it, rather than staying open in the pool
+    until garbage collection (which raises ResourceWarning on Python 3.13+).
+    In-memory databases keep the default pool, which shares one connection.
+    """
+    if str(dbpath) == ":memory:":
+        return create_engine(
+            url=f"sqlite:///{dbpath!s}", echo=echo, connect_args={"timeout": 10}
+        )
+    return create_engine(
+        url=f"sqlite:///{dbpath!s}",
+        echo=echo,
+        connect_args={"timeout": 10},
+        poolclass=NullPool,
+    )
+
+
 def connect_to_db(
     logger: logging.Logger, dbpath: Path | str, *, echo: bool = False
 ) -> Session:
@@ -660,9 +682,7 @@ def connect_to_db(
 
     try:
         # Default timeout is 5s
-        engine = create_engine(
-            url=f"sqlite:///{dbpath!s}", echo=echo, connect_args={"timeout": 10}
-        )
+        engine = _engine_for_db(dbpath, echo=echo)
         Base.metadata.create_all(engine)
         return sessionmaker(bind=engine)()
     except OperationalError:  # pragma: no cover
@@ -676,9 +696,7 @@ def connect_to_db(
     sleep(1 + 19 * random.random())  # noqa: S311 # pragma: no cover
 
     try:  # pragma: no cover
-        engine = create_engine(
-            url=f"sqlite:///{dbpath!s}", echo=echo, connect_args={"timeout": 10}
-        )
+        engine = _engine_for_db(dbpath, echo=echo)
         Base.metadata.create_all(engine)
         return sessionmaker(bind=engine)()
     except OperationalError:  # pragma: no cover
@@ -690,9 +708,7 @@ def connect_to_db(
     sleep(20 + 20 * random.random())  # noqa: S311 # pragma: no cover
 
     try:  # pragma: no cover
-        engine = create_engine(
-            url=f"sqlite:///{dbpath!s}", echo=echo, connect_args={"timeout": 10}
-        )
+        engine = _engine_for_db(dbpath, echo=echo)
         Base.metadata.create_all(engine)
         return sessionmaker(bind=engine)()
     except OperationalError:  # pragma: no cover

@@ -52,7 +52,7 @@ repos:
       types_or: [ python, pyi, jupyter ]
       args: [ --fix ]
 - repo: https://github.com/snakemake/snakefmt
-  rev: v2.1.1
+  rev: v2.1.2
   hooks:
     - id: snakefmt
 - repo: https://github.com/codespell-project/codespell
